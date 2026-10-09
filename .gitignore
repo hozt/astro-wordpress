@@ -15,7 +15,9 @@ node_modules/
 dist/
 
 # Environment variables
-.env
+# .env is intentionally NOT ignored: it holds non-secret build config (API_URL, SITE_URL, ...)
+# that Cloudflare's build needs, and fetchAndSaveImages.js loads it via dotenv.
+# Keep secrets (keys, tokens) in the Cloudflare dashboard or .env.local instead.
 .env.local
 .env.*.local
 
