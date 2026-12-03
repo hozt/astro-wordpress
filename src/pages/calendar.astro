@@ -12,7 +12,7 @@ import { isEnabled } from '../lib/enabledFeatures';
 
 if (!await isEnabled('events')) {
   console.log('Events feature is disabled');
-  return Astro.redirect('/404', 404);
+  return Astro.rewrite('/404');
 }
 
 const { data: templateData } = await client.query({

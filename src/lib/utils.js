@@ -7,7 +7,7 @@ import { parse } from 'node-html-parser';
 import PostTemplate from '../template/postTemplate';
 import { renderPage } from '../template/pageTemplate';
 import { renderLatestPodcastEpisode } from '../template/podcastTemplate.js';
-import { getPostsByIds, getStickyPosts, getPostsByTag, fetchTestimonials, fetchGalleryImages, fetchAllPortfolios, fetchPageByPath, fetchLatestPodcast, getRecentPosts, getPostsByCategory, getVideos } from '../lib/fetchPosts';
+import { getPostsByIds, getStickyPosts, getPostsByTag, fetchTestimonials, fetchGalleryImages, fetchAllPortfolios, fetchPageByPath, fetchFaqsByTopicId, fetchLatestPodcast, getRecentPosts, getPostsByCategory, getVideos } from '../lib/fetchPosts';
 import { getAllEvents } from "../lib/fetchAllResults";
 import { formatDateMDY, secondsToMinutes, secondsToHMS, formatTime, formatDateDayMonthDate } from './formatDate';
 import { decode } from 'html-entities';
@@ -572,6 +572,22 @@ export async function replaceShortCodes(content) {
               </div>
           `).join('')}
         </div>`;
+      }
+    },
+    // [faq-term=175]
+    {
+      pattern: /(?:<p>)?\[faq-term=(\d+)\](?:<\/p>)?/g,
+      replace: async (match, termId) => {
+        const { faqs } = await fetchFaqsByTopicId(parseInt(termId, 10));
+        if (faqs.length === 0) {
+          return '';
+        }
+        const items = faqs.map(faq => `
+          <details class="mb-4 faq-item">
+            <summary class="faq-title">${faq.title}</summary>
+            <div class="faq-answer">${faq.content}</div>
+          </details>`).join('');
+        return `<div class="faq-group"><div class="faq-list">${items}</div></div>`;
       }
     },
     {

@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this is
 
-`hozt-astro` ("astro-wordpress") is an Astro 6 headless front-end that pulls content from a WordPress GraphQL API (WPGraphQL) and deploys as a static site + Cloudflare Pages Functions. Full feature list, env vars, WordPress requirements, and route table are in [README.md](README.md) — read it before assuming behavior; don't duplicate it here.
+`hozt-astro` ("astro-wordpress") is an Astro 7 headless front-end that pulls content from a WordPress GraphQL API (WPGraphQL) and deploys as a static site + Cloudflare Pages Functions. Full feature list, env vars, WordPress requirements, and route table are in [README.md](README.md) — read it before assuming behavior; don't duplicate it here.
 
 ## This is the upstream template — not a one-off site
 
@@ -20,7 +20,7 @@ This repo is the shared base that client sites fork from (see the README's "Cont
 ## Commands
 
 ```bash
-npm install                      # astro-pagefind >=1.8.6 declares Astro 6 peer support; no legacy-peer-deps flag needed
+npm install                      # astro-pagefind 2.x declares Astro 7 peer support; no legacy-peer-deps flag needed
 npm run dev                      # astro dev, http://localhost:4321
 npm run fetch                    # pull + Sharp-optimize images from WordPress into public/images/
 npm run build                    # fetch + astro build + editor-css.js post-process
@@ -41,10 +41,13 @@ No lint/typecheck script is defined in `package.json`; `tsconfig.json` extends `
 - **Build-time env vars do NOT need a `vite.define` entry.** Astro loads the entire build-process environment into `import.meta.env` (it calls Vite's `loadEnv` with an empty prefix — see `node_modules/astro/dist/env/env-loader.js`), so any variable present when `astro build` runs is already readable as `import.meta.env.FOO`. `fetchAndSaveImages.js` (run by `npm run build` before `astro build`) loads `.env` via `dotenv`, so the **non-secret build config lives in a committed `.env`** — that is what Cloudflare's build reads. Dashboard variables did not reliably reach the build step on some Pages projects. Put secrets (keys, tokens) in the dashboard or `.env.local`, never in `.env`. **Do not put site-specific values like `API_URL` in committed `wrangler.toml` `[vars]`** — forks merge that file and would build against the wrong WordPress. Use the committed `.env` (and `.dev.vars` for local Functions) instead. Keep `.env.example` in sync — it is the only inventory of what a fork must set. Note also that only `PUBLIC_*` vars reach the browser; reading a non-`PUBLIC_` var inside a `<script>` tag yields `undefined`.
 - **Site-specific override points**: `src/componentsSite/{HeaderSite,FooterSite,ContentBottom,Copyright,index}.astro` — these are the files a fork is expected to replace; core `src/components/` and `src/layouts/` should reference/slot them in, not special-case a site.
 
-## Astro 6 gotchas (already hit in this repo)
+## Astro 6/7 gotchas (already hit in this repo)
 
-- `@astrojs/tailwind` does not support Astro 6 — Tailwind runs through plain PostCSS (`postcss.config.js`), imported via `@tailwind` directives in the (gitignored, per-site) `src/styles/site.scss`.
-- Cloudflare's `cloudflare:workers` env binding pattern changed in Astro 6 — see `functions/api/contact.ts` for the current working form if adding another Function that needs runtime env vars.
+- `@astrojs/tailwind` does not support Astro 6+ (its peer range stops at Astro 5) — Tailwind runs through plain PostCSS (`postcss.config.js`), imported via `@tailwind` directives in the (gitignored, per-site) `src/styles/site.scss`.
+- Cloudflare's `cloudflare:workers` env binding pattern changed in Astro 6 (still current in 7) — see `functions/api/contact.ts` for the current working form if adding another Function that needs runtime env vars.
+- **"Not found" from a page: use `return Astro.rewrite('/404')`, not `Astro.redirect('/404', 404)`.** Astro 7.4 types `redirect()` to 3xx codes only. In a static build the two also produce different files: `rewrite` renders the 404 page's HTML at the original URL, while `redirect` writes a meta-refresh "Redirecting to /404" page. The old `redirect('/404', 404)` happened to render like `rewrite`, which is why existing pages were switched to `rewrite`. Note the podcast pages still use plain `redirect('/404')` (meta-refresh); that predates this and was left as-is.
+- **Stricter template parsing.** Astro 7's compiler flags markup it used to tolerate: stray closing tags, two sibling elements inside one `{cond && ...}` expression (wrap them in `<>...</>`), and anything (even an HTML comment) above the `---` frontmatter fence, which silently stops the frontmatter from being parsed.
+- **`astro check` baseline is ~107 errors**, almost all `ts(7006)` implicit-`any` parameters on untyped WPGraphQL data. They predate Astro 7 and don't affect the build. When upgrading, compare the error *list* before/after rather than expecting zero.
 
 ## Recommendations for Astro projects generally
 

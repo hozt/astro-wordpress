@@ -12,7 +12,7 @@ import { isEnabled } from '../lib/enabledFeatures';
 
 if (!await isEnabled('videos')) {
   console.log('Videos feature is disabled');
-  return Astro.redirect('/404', 404);
+  return Astro.rewrite('/404');
 }
 
 const { data: templateData } = await client.query({
@@ -25,7 +25,7 @@ const page = templateData?.templateBy;
 const videos = videosData?.videos?.nodes;
 
 if (!videos || videos.length === 0) {
-  return Astro.redirect('/404', 404);
+  return Astro.rewrite('/404');
 }
 
 const title = page?.title || `Video`;

@@ -18,7 +18,7 @@ const page = data?.privateBy;
 
 if (!page) {
   console.log('Private index page not found');
-  return Astro.redirect('/404', '404');
+  return Astro.rewrite('/404');
 }
 
 const siteUrl = import.meta.env.SITE_URL;

@@ -12,7 +12,7 @@ import PostPreview from '../components/PostPreview.astro';
 
 if (!await isEnabled('portfolios')) {
   console.log('Portfolios feature is disabled');
-  return Astro.redirect('/404', 404);
+  return Astro.rewrite('/404');
 }
 
 const { data: templateData } = await client.query({
@@ -25,7 +25,7 @@ const page = templateData?.templateBy;
 const portfolio = portfolioData?.portfolios?.nodes;
 
 if (!portfolio || portfolio.length === 0) {
-  return Astro.redirect('/404', 404);
+  return Astro.rewrite('/404');
 }
 
 const title = page?.title || `Our Portfolio`;

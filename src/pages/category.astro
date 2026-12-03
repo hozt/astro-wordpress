@@ -23,7 +23,7 @@ let categories = categoryData?.categories?.nodes ?? [];
 categories = categories.filter((category) => category.name !== 'Uncategorized');
 
 if (!categories.length) {
-  return Astro.redirect('/404', 404);
+  return Astro.rewrite('/404');
 }
 
 const title = page?.title || `Categories`;

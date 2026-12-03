@@ -15,9 +15,19 @@ import {
   GET_EMBED_PAGE,
   GET_PODCAST_EPISODES,
   GET_POSTS_EXCERPTS_RECENT,
-  GET_POSTS_BY_CATEGORY_COUNT
+  GET_POSTS_BY_CATEGORY_COUNT,
+  GET_FAQS
 } from './queries';
 import client from './apolloClient';
+
+export async function fetchFaqsByTopicId(topicId) {
+  const { data } = await client.query({ query: GET_FAQS });
+  const topic = data?.faqTopics?.nodes?.find(t => t.faqTopicId === topicId);
+  const faqs = (data?.faqs?.nodes || []).filter(faq =>
+    faq.faqTopics?.nodes?.some(t => t.databaseId === topicId)
+  );
+  return { topic, faqs };
+}
 
 export async function getPostsByIds(ids) {
     const idArray = Array.isArray(ids) ? ids : [ids];

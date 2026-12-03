@@ -11,7 +11,7 @@ import { isEnabled } from '../lib/enabledFeatures';
 
 if (!await isEnabled('testimonials')) {
   console.log('Testimonials feature is disabled');
-  return Astro.redirect('/404', 404);
+  return Astro.rewrite('/404');
 }
 
 const { data: template } = await client.query({
@@ -28,7 +28,7 @@ const { data: testimonialData } = await client.query({
 const testimonials = testimonialData?.testimonials?.nodes;
 
 if (!testimonials || testimonials.length === 0) {
-  return Astro.redirect('/404', '404');
+  return Astro.rewrite('/404');
 }
 
 

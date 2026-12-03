@@ -22,7 +22,7 @@ tags = tags.filter((tag) => !tag.hideFromDisplay);
 const page = templateData.templateBy;
 
 if (tags.length === 0) {
-  return Astro.redirect('/404', 404);
+  return Astro.rewrite('/404');
 }
 
 const title = page?.title || `Tags`;

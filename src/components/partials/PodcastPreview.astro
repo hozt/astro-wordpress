@@ -57,7 +57,7 @@ const altText = featuredImage?.node?.altText || title;
 
     <div class="meta">
       { episodeDate && <span class="date">{formatDateFull(episodeDate)}</span> }
-      { episodeLength && <i class="icon spacer"></i> <span class="length">{secondsToHMS(episodeLength)}</span> }
+      { episodeLength && <><i class="icon spacer"></i> <span class="length">{secondsToHMS(episodeLength)}</span></> }
     </div>
   </div>
 
@@ -76,9 +76,6 @@ const altText = featuredImage?.node?.altText || title;
     </div>
   </div>
   )}
-
-
-  </div>
 </div>
 
 <script>

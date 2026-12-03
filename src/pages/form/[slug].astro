@@ -28,7 +28,7 @@ const { data } = await client.query({
 const page = data?.formBy;
 
 if (!page) {
-  return Astro.redirect('/404', 404);
+  return Astro.rewrite('/404');
 }
 
 ---

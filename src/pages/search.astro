@@ -3,7 +3,7 @@
  * @file search.astro
  * @description Pagefind-powered full-text search results page.
  */
-import PagefindSearch from "astro-pagefind/components/Search";
+import PagefindSearch from "astro-pagefind/components/Search.astro";
 import Layout from '../layouts/Layout.astro';
 import BannerTitle from '../components/BannerTitle.astro';
 import client from '../lib/apolloClient';
@@ -12,7 +12,7 @@ import { GET_TEMPLATE } from '../lib/queries';
 const excludeSearch = import.meta.env.EXCLUDE_SEARCH;
 
 if (excludeSearch) {
-  return Astro.redirect('/404', '404');
+  return Astro.rewrite('/404');
 }
 
 const { data } = await client.query({
