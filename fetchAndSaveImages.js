@@ -624,7 +624,22 @@ async function saveRedirectsToFile() {
   const data = await request(endpoint, query, { first: recordsToFetch });
   const redirects = data.redirects;
   const redirectsPath = path.join(__dirname, 'public', '_redirects');
-  const lines = redirects.map(({ old_url, new_url, status_code }) => `${old_url} ${new_url} ${status_code}`).join('\n');
+  // Cloudflare rejects any rule whose URLs are not root-relative ("/foo") or
+  // absolute ("https://..."), so WordPress entries like "services" become "/services".
+  const normalize = (url) => {
+    const u = (url || '').trim();
+    if (!u || /^https?:\/\//i.test(u)) return u;
+    return u.startsWith('/') ? u : `/${u}`;
+  };
+  const lines = redirects
+    .map(({ old_url, new_url, status_code }) => [normalize(old_url), normalize(new_url), status_code])
+    .filter(([from, to]) => {
+      if (from && to) return true;
+      console.warn(`Skipping invalid redirect: "${from}" -> "${to}"`);
+      return false;
+    })
+    .map(([from, to, status]) => `${from} ${to} ${status || 301}`)
+    .join('\n');
   await fs.writeFile(redirectsPath, lines);
   console.log('Saved redirects to _redirects file');
 }
