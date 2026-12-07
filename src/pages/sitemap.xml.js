@@ -20,8 +20,6 @@ const generateSitemapEntries = (type, nodes, prefix, priority) => {
       nodes = nodes.filter(node => !node.isFrontPage && !node.excludeFromSitemap);
     } else if (type === 'categories') {
         nodes = nodes.filter(node => node?.slug !== 'uncategorized');
-    } else if (type === 'faqTopics') {
-        nodes = nodes.filter(topic => topic.parentId === null);
     }
     return nodes.map((node) => {
       if (!node.excludeFromSitemap) {
@@ -56,7 +54,6 @@ const generateSitemap = async () => {
     { type: 'forms', prefix: 'form', priority: '0.6' },
     { type: 'galleries', prefix: 'gallery', priority: '0.6' },
     { type: 'portfolios', prefix: 'portfolio', priority: '0.8' },
-    { type: 'faqTopics', prefix: 'faqs', priority: '0.8' },
     ...(isPodcastsEnabled ? [{ type: 'podcasts', prefix: 'podcast', priority: '0.8' }] : []),
     { type: 'categories', prefix: 'category', priority: '0.7' },
     { type: 'tags', prefix: 'tags', priority: 0.6 },
@@ -74,6 +71,7 @@ const generateSitemap = async () => {
     { feature: 'videos', path: 'videos', priority: '0.8' },
     { feature: 'testimonials', path: 'testimonials', priority: '0.8' },
     { feature: 'events', path: 'event', priority: '0.7' },
+    { feature: 'faqs', path: 'faqs', priority: '0.7' },
     { feature: 'podcasts', path: 'podcast', priority: '0.7' },
   ];
 
