@@ -13,7 +13,7 @@ A headless CMS front-end built with [Astro 6](https://astro.build) that pulls co
 
 - **Content types** — Posts/Articles, Pages, Events, Podcasts, Galleries, Portfolio, FAQs, Testimonials, Videos, Private pages
 - **Full-text search** — Client-side search powered by [Pagefind](https://pagefind.app)
-- **Contact forms** — With [Cloudflare Turnstile](https://www.cloudflare.com/products/turnstile/) CAPTCHA and [Cloudflare Email Sending](https://developers.cloudflare.com/email-service/) (Mailjet still supported)
+- **Contact forms** — With [Cloudflare Turnstile](https://www.cloudflare.com/products/turnstile/) CAPTCHA and [Mailjet](https://www.mailjet.com) email delivery
 - **RSS feeds** — Per content type, with Atom support
 - **Sitemap** — Dynamically generated from CMS content with priority settings
 - **SEO** — Canonical links, Open Graph, Twitter Cards, meta descriptions, JSON-LD structured data
@@ -98,13 +98,9 @@ Copy `.env.example` to `.env` and fill in the values:
 | `PUBLIC_GA_AD_CONVERSION_ID` | No | Google Ads conversion ID for form submission tracking. |
 | `SITE_TITLE` | No | Fallback site title used in `<title>` tags. |
 | `TIME_ZONE` | No | Timezone for date formatting (e.g. `America/Chicago`). Defaults to `UTC`. |
-| `CONTACT_TO_EMAIL` | Yes (forms) | Address that receives contact form submissions. Falls back to `MAILJET_TO_EMAIL`. |
-| `CONTACT_FROM_EMAIL` | Yes (Cloudflare email) | Sender address; its domain must be onboarded to Cloudflare Email Sending. |
-| `CONTACT_FROM_NAME` | No | Sender display name. Defaults to `Contact Form`. |
-| `CF_ACCOUNT_ID` | No | Cloudflare account ID, for sending via the Email Sending REST API. |
-| `CF_EMAIL_API_TOKEN` | No | Cloudflare API token allowed to send email (secret). With `CF_ACCOUNT_ID`, this is the preferred provider on Pages. |
-| `MAILJET_API_KEY` | No | Legacy Mailjet API key, used only when no Cloudflare email option is set. |
-| `MAILJET_API_SECRET` | No | Legacy Mailjet API secret. |
+| `MAILJET_API_KEY` | No | Mailjet API key for contact form email delivery. |
+| `MAILJET_API_SECRET` | No | Mailjet API secret. |
+| `MAILJET_TO_EMAIL` | No | Email address that receives contact form submissions. |
 
 ---
 
