@@ -1,17 +1,55 @@
 /**
  * @file functions/api/contact.ts
- * @description Server-side contact form handler: validates Turnstile CAPTCHA, enforces rate limiting, and sends email via Mailjet.
+ * @description Server-side contact form handler: validates Turnstile CAPTCHA, enforces rate limiting, and sends email.
+ *
+ * Email provider is chosen from the environment, first match wins:
+ *   1. `EMAIL` send_email binding (Workers deploys only; Pages config does not support it)
+ *   2. Cloudflare Email Sending REST API (CF_ACCOUNT_ID + CF_EMAIL_API_TOKEN)
+ *   3. Mailjet (MAILJET_API_KEY + MAILJET_API_SECRET), kept for existing forks
+ * Cloudflare options need CONTACT_FROM_EMAIL on a domain onboarded to Email Sending.
  */
 import { rateLimit } from '../../src/lib/rateLimit';
 
+interface SendEmailBinding {
+  send(message: {
+    from: string | { email: string; name: string };
+    to: string | string[];
+    subject: string;
+    text?: string;
+    html?: string;
+    replyTo?: string;
+  }): Promise<{ messageId: string }>;
+}
+
 interface Env {
   TURNSTILE_BYPASS_LOCALHOST?: string;
+  EMAIL_BYPASS_LOCALHOST?: string;
   MAILJET_BYPASS_LOCALHOST?: string;
   TURNSTILE_SECRET_KEY?: string;
+  EMAIL?: SendEmailBinding;
+  CF_ACCOUNT_ID?: string;
+  CF_EMAIL_API_TOKEN?: string;
+  CONTACT_FROM_EMAIL?: string;
+  CONTACT_FROM_NAME?: string;
+  CONTACT_TO_EMAIL?: string;
   MAILJET_API_KEY?: string;
   MAILJET_API_SECRET?: string;
   MAILJET_TO_EMAIL?: string;
 }
+
+interface OutgoingEmail {
+  from: string;
+  fromName: string;
+  to: string;
+  replyTo?: string;
+  subject: string;
+  text: string;
+  html: string;
+}
+
+type SendResult = { ok: true } | { ok: false; error: string };
+
+const EMAIL_RE = /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/;
 
 export const onRequestPost: PagesFunction<Env> = async (context) => {
     const { request, env } = context;
@@ -27,16 +65,16 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
         const bypassTurnstile =
             (env.TURNSTILE_BYPASS_LOCALHOST === 'true' || env.TURNSTILE_BYPASS_LOCALHOST === '1') &&
             isLocalhost;
-        const bypassMailjet =
-            (env.MAILJET_BYPASS_LOCALHOST === 'true' || env.MAILJET_BYPASS_LOCALHOST === '1') &&
-            isLocalhost;
+        const bypassFlag = env.EMAIL_BYPASS_LOCALHOST ?? env.MAILJET_BYPASS_LOCALHOST;
+        const bypassEmail = (bypassFlag === 'true' || bypassFlag === '1') && isLocalhost;
 
         const formDataJson: Record<string, any> = {};
         formData.forEach((value, key) => {
             formDataJson[key] = value;
         });
 
-        const replyTo = formDataJson.email || env.MAILJET_TO_EMAIL;
+        const submittedEmail = String(formDataJson.email || '').trim();
+        const replyTo = EMAIL_RE.test(submittedEmail) ? submittedEmail : undefined;
         const turnstileToken = formData.get('cf-turnstile-response');
 
         if (!turnstileToken && !bypassTurnstile) {
@@ -61,10 +99,10 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
             );
         }
 
-        if (bypassMailjet) {
+        if (bypassEmail) {
             if (referer === 'none') {
                 return new Response(
-                    JSON.stringify({ success: true, message: 'Message received (Mailjet bypassed on localhost)' }),
+                    JSON.stringify({ success: true, message: 'Message received (email bypassed on localhost)' }),
                     {
                         status: 200,
                         headers: { 'Content-Type': 'application/json' }
@@ -97,11 +135,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
             );
         }
 
-        const mailjetApiKey = env.MAILJET_API_KEY;
-        const mailjetApiSecret = env.MAILJET_API_SECRET;
-        const fromEmail = 'cloud@hozt.com';
-        const toEmail = env.MAILJET_TO_EMAIL;
-        const emailSubject = formDataJson.email_subject || 'New Contact Form Submission';
+        const emailSubject = String(formDataJson.email_subject || 'New Contact Form Submission');
 
         let emailText = '\n';
         let emailHtml = '<br>';
@@ -113,31 +147,9 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
             }
         }
 
-        const emailData = {
-            Messages: [
-                {
-                    From: {
-                        Email: fromEmail,
-                        Name: 'Contact Form',
-                    },
-                    To: [
-                        {
-                            Email: toEmail,
-                            Name: 'Recipient',
-                        },
-                    ],
-                    ReplyTo: {
-                        Email: replyTo
-                    },
-                    Subject: emailSubject,
-                    TextPart: emailText,
-                    HTMLPart: emailHtml,
-                },
-            ],
-        };
-
-        if (!mailjetApiKey || !mailjetApiSecret || !toEmail) {
-            console.error('Mailjet is not configured (missing MAILJET_API_KEY/MAILJET_API_SECRET/MAILJET_TO_EMAIL)');
+        const toEmail = env.CONTACT_TO_EMAIL || env.MAILJET_TO_EMAIL;
+        if (!toEmail) {
+            console.error('Contact recipient is not configured (set CONTACT_TO_EMAIL)');
             return new Response(
                 JSON.stringify({ success: false, error: 'Email delivery is not configured' }),
                 {
@@ -147,9 +159,17 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
             );
         }
 
-        const emailResponse = await sendEmail(mailjetApiKey, mailjetApiSecret, emailData);
+        const sendResult = await deliver(env, {
+            from: env.CONTACT_FROM_EMAIL || '',
+            fromName: env.CONTACT_FROM_NAME || 'Contact Form',
+            to: toEmail,
+            replyTo,
+            subject: emailSubject,
+            text: emailText,
+            html: emailHtml,
+        });
 
-        if (emailResponse.ok) {
+        if (sendResult.ok) {
             if (referer === 'none') {
                 return new Response(
                     JSON.stringify({ success: true, message: 'Message received' }),
@@ -167,7 +187,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
                 });
             }
         } else {
-            const errorText = await emailResponse.text();
+            const errorText = sendResult.error;
             console.error('Email sending failed:', errorText);
             return new Response(
                 JSON.stringify({
@@ -210,27 +230,87 @@ function escapeHtml(str: string): string {
         .replace(/'/g, '&#039;');
 }
 
-async function sendEmail(apiKey: string, apiSecret: string, emailData: any) {
+async function deliver(env: Env, email: OutgoingEmail): Promise<SendResult> {
+    const usesCloudflare = Boolean(env.EMAIL || (env.CF_ACCOUNT_ID && env.CF_EMAIL_API_TOKEN));
+    if (usesCloudflare && !email.from) {
+        return { ok: false, error: 'CONTACT_FROM_EMAIL is not configured' };
+    }
+    if (env.EMAIL) return sendViaBinding(env.EMAIL, email);
+    if (env.CF_ACCOUNT_ID && env.CF_EMAIL_API_TOKEN) {
+        return sendViaCloudflareApi(env.CF_ACCOUNT_ID, env.CF_EMAIL_API_TOKEN, email);
+    }
+    if (env.MAILJET_API_KEY && env.MAILJET_API_SECRET) {
+        return sendViaMailjet(env.MAILJET_API_KEY, env.MAILJET_API_SECRET, email);
+    }
+    return {
+        ok: false,
+        error: 'No email provider configured (set CF_ACCOUNT_ID + CF_EMAIL_API_TOKEN, an EMAIL binding, or Mailjet keys)',
+    };
+}
+
+async function sendViaBinding(binding: SendEmailBinding, email: OutgoingEmail): Promise<SendResult> {
     try {
-        const response = await fetch('https://api.mailjet.com/v3.1/send', {
+        await binding.send({
+            from: { email: email.from, name: email.fromName },
+            to: email.to,
+            subject: email.subject,
+            text: email.text,
+            html: email.html,
+            ...(email.replyTo ? { replyTo: email.replyTo } : {}),
+        });
+        return { ok: true };
+    } catch (error: any) {
+        return { ok: false, error: `${error?.code || error?.name || 'Error'}: ${error?.message || String(error)}` };
+    }
+}
+
+async function sendViaCloudflareApi(accountId: string, apiToken: string, email: OutgoingEmail): Promise<SendResult> {
+    const response = await fetch(
+        `https://api.cloudflare.com/client/v4/accounts/${encodeURIComponent(accountId)}/email/sending/send`,
+        {
             method: 'POST',
             headers: {
                 'Content-Type': 'application/json',
-                'Authorization': `Basic ${btoa(`${apiKey}:${apiSecret}`)}`,
+                'Authorization': `Bearer ${apiToken}`,
             },
-            body: JSON.stringify(emailData),
-        });
-
-        if (!response.ok) {
-            const errorText = await response.text();
-            console.error('Error sending email:', errorText);
+            body: JSON.stringify({
+                from: { address: email.from, name: email.fromName },
+                to: email.to,
+                subject: email.subject,
+                text: email.text,
+                html: email.html,
+                ...(email.replyTo ? { reply_to: email.replyTo } : {}),
+            }),
         }
+    );
+    const body: any = await response.json().catch(() => null);
+    if (response.ok && body?.success) return { ok: true };
+    const errors = body?.errors?.map((e: any) => `${e.code} ${e.message}`).join('; ');
+    return { ok: false, error: `HTTP ${response.status}: ${errors || 'unknown error'}` };
+}
 
-        return response;
-    } catch (error) {
-        console.error('Error in sendEmail:', error);
-        throw error;
-    }
+async function sendViaMailjet(apiKey: string, apiSecret: string, email: OutgoingEmail): Promise<SendResult> {
+    const response = await fetch('https://api.mailjet.com/v3.1/send', {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+            'Authorization': `Basic ${btoa(`${apiKey}:${apiSecret}`)}`,
+        },
+        body: JSON.stringify({
+            Messages: [
+                {
+                    From: { Email: email.from || 'cloud@hozt.com', Name: email.fromName },
+                    To: [{ Email: email.to, Name: 'Recipient' }],
+                    ReplyTo: { Email: email.replyTo || email.to },
+                    Subject: email.subject,
+                    TextPart: email.text,
+                    HTMLPart: email.html,
+                },
+            ],
+        }),
+    });
+    if (response.ok) return { ok: true };
+    return { ok: false, error: `HTTP ${response.status}: ${await response.text()}` };
 }
 
 async function validateTurnstileToken(token: string, secretKey: string) {

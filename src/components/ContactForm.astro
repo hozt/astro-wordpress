@@ -1,7 +1,7 @@
 ---
 /**
  * @file ContactForm.astro
- * @description Contact form with Cloudflare Turnstile CAPTCHA, Google Analytics conversion tracking, and Mailjet email delivery.
+ * @description Contact form with Cloudflare Turnstile CAPTCHA, Google Analytics conversion tracking; posts to functions/api/contact.ts for email delivery.
  */
 const content = Astro.props.content;
 const turnstileSiteKey = import.meta.env.PUBLIC_TURNSTILE_SITE_KEY;
@@ -31,7 +31,7 @@ const buttonLabel = Astro.props.buttonLabel || 'Submit'; // Default button label
     gtag('js', new Date());
   }
   function initTurnstile() {
-    if (bypassTurnstile) return;
+    if (bypassTurnstile || !turnstileSiteKey) return;
     if (typeof turnstile === 'undefined') {
       console.log('Turnstile not yet loaded, retrying...');
       setTimeout(initTurnstile, 100);
@@ -40,16 +40,19 @@ const buttonLabel = Astro.props.buttonLabel || 'Submit'; // Default button label
 
     const turnstileContainer = document.getElementById('cf-turnstile');
     if (turnstileContainer && !turnstileContainer.hasChildNodes()) {
-      turnstile.render('#cf-turnstile', {
-        sitekey: turnstileSiteKey,
-        theme: 'light',
-        size: 'flexible',
-      });
+      try {
+        turnstile.render('#cf-turnstile', {
+          sitekey: turnstileSiteKey,
+          theme: 'light',
+          size: 'flexible',
+        });
+      } catch (error) {
+        console.error('Turnstile render failed:', error);
+      }
     }
   }
 
   document.addEventListener('DOMContentLoaded', () => {
-    const formBlock = document.querySelector('.headless-form-block');
     const form = document.querySelector('.contact-form form');
     const submitButton = document.getElementById('submitButton');
 
@@ -58,21 +61,24 @@ const buttonLabel = Astro.props.buttonLabel || 'Submit'; // Default button label
       return;
     }
 
-    if (!bypassTurnstile) {
-      if (formBlock) {
-        const turnstileDiv = document.createElement('div');
-        turnstileDiv.id = 'cf-turnstile';
-        formBlock.insertBefore(turnstileDiv, submitButton);
+    // Attach the submit handler before anything that can throw, so a Turnstile
+    // problem never lets the browser fall back to a native POST (405 on a static page).
+    form.addEventListener('submit', handleSubmit);
 
-        initTurnstile();
-      } else {
-        console.error('Could not find form block container for Turnstile');
+    if (!bypassTurnstile) {
+      if (!turnstileSiteKey) {
+        console.error('PUBLIC_TURNSTILE_SITE_KEY is not set at build time; Turnstile cannot render');
       }
+      const turnstileDiv = document.createElement('div');
+      turnstileDiv.id = 'cf-turnstile';
+      // Insert via the button's own parent: it may sit inside <form> rather than directly in .headless-form-block.
+      submitButton.parentNode.insertBefore(turnstileDiv, submitButton);
+      initTurnstile();
     } else {
       console.log('Turnstile bypass enabled for localhost');
     }
 
-    form.addEventListener('submit', async (event) => {
+    async function handleSubmit(event) {
       event.preventDefault();
       if (isSubmitting) return;
 
@@ -134,7 +140,7 @@ const buttonLabel = Astro.props.buttonLabel || 'Submit'; // Default button label
         errorMessage.innerHTML = '<strong class="font-bold">Error:</strong> <span class="block sm:inline">Failed to submit form. Please try again.</span>';
         form.appendChild(errorMessage);
       }
-    });
+    }
   });
 
   window.addEventListener('load', initTurnstile);
